@@ -5,14 +5,19 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.feiniaojin</groupId>
-    <artifactId>graceful-response</artifactId>
-    <version>6.0.1</version>
-    <name>Graceful Response for Boot4</name>
+    <artifactId>graceful-response-parent</artifactId>
+    <version>${revision}</version>
+    <packaging>pom</packaging>
+    <name>Graceful Response Parent for Boot4</name>
     <description>Help Spring Boot web application responses gracefully!</description>
     <url>https://github.com/feiniaojin/graceful-response.git</url>
 
     <licenses>
         <license>
+            <!--MIT License-->
+            <!--https://mit-license.org/-->
+            <!--https://github.com/feiniaojin/graceful-response/blob/master/LICENSE-->
+            <!--https://github.com/feiniaojin/graceful-response/blob/master/LICENSE.zh-CN-->
             <name>The MIT License (MIT)</name>
             <url>https://mit-license.org/</url>
             <distribution>repo</distribution>
@@ -32,7 +37,16 @@
         </developer>
     </developers>
 
+    <modules>
+        <!--核心库：普通方式接入，需显式 @EnableGracefulResponse-->
+        <module>graceful-response</module>
+        <!--Starter：引入即零配置自动装配-->
+        <module>graceful-response-spring-boot-starter</module>
+    </modules>
+
     <properties>
+        <!--多模块统一版本（CI-friendly）：升版只改这里，发布时由 flatten 插件解析为真实版本-->
+        <revision>6.0.2</revision>
         <!--JDK版本限定-->
         <java.version>25</java.version>
         <!--代码资源文件编码限定-->
@@ -53,6 +67,8 @@
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
+        <flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
+        <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -65,83 +81,14 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!--统一管理内部模块版本-->
+            <dependency>
+                <groupId>com.feiniaojin</groupId>
+                <artifactId>graceful-response</artifactId>
+                <version>${revision}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
-
-    <dependencies>
-        <dependency>
-            <groupId>jakarta.validation</groupId>
-            <artifactId>jakarta.validation-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.apache.logging.log4j</groupId>
-                    <artifactId>log4j-to-slf4j</artifactId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>slf4j-api</artifactId>
-                    <groupId>org.slf4j</groupId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
-            <exclusions>
-                <exclusion>
-                    <artifactId>slf4j-api</artifactId>
-                    <groupId>org.slf4j</groupId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-configuration-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>jakarta.annotation</groupId>
-            <artifactId>jakarta.annotation-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <artifactId>hamcrest</artifactId>
-                    <groupId>org.hamcrest</groupId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>json-smart</artifactId>
-                    <groupId>net.minidev</groupId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>byte-buddy</artifactId>
-                    <groupId>net.bytebuddy</groupId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>jakarta.xml.bind-api</artifactId>
-                    <groupId>jakarta.xml.bind</groupId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>slf4j-api</artifactId>
-                    <groupId>org.slf4j</groupId>
-                </exclusion>
-                <exclusion>
-                    <artifactId>junit-jupiter-api</artifactId>
-                    <groupId>org.junit.jupiter</groupId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-    </dependencies>
 
     <profiles>
         <profile>
@@ -165,6 +112,14 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
+                        <configuration>
+                            <encoding>UTF-8</encoding>
+                            <charset>UTF-8</charset>
+                            <docencoding>UTF-8</docencoding>
+                            <!--关闭严格 doclint，避免 JDK 25 下因注释规范问题中断发布-->
+                            <doclint>none</doclint>
+                            <quiet>true</quiet>
+                        </configuration>
                         <executions>
                             <execution>
                                 <phase>package</phase>
@@ -187,15 +142,33 @@
                             </execution>
                         </executions>
                     </plugin>
+                    <!-- Central Publishing：替代已停服的 OSSRH 通道，extensions=true 接管 deploy 阶段，
+                         整个 reactor 聚合为一个 bundle 上传中央仓库。
+                         需在 settings.xml 配置 <server><id>central</id>（Central Portal 用户 token），
+                         因此不再需要 distributionManagement。 -->
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <!--上传并校验后，需在 Central Portal 手动确认发布；CI 全自动可改为 true-->
+                            <autoPublish>false</autoPublish>
+                            <waitUntil>validated</waitUntil>
+                        </configuration>
+                    </plugin>
                 </plugins>
             </build>
-            <distributionManagement>
-                <repository>
-                    <id>maven-center-staging</id>
-                    <name>Nexus Release Repository</name>
-                    <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-                </repository>
-            </distributionManagement>
+        </profile>
+        <!--示例工程：仅在 -Pexamples 时纳入 reactor，默认构建与 release 发布均不包含-->
+        <profile>
+            <id>examples</id>
+            <modules>
+                <!--starter 方式示例-->
+                <module>graceful-response-example</module>
+                <!--普通方式示例（核心库 + @EnableGracefulResponse）-->
+                <module>graceful-response-example-annotation</module>
+            </modules>
         </profile>
     </profiles>
 
@@ -227,6 +200,16 @@
                     <artifactId>maven-gpg-plugin</artifactId>
                     <version>${maven-gpg-plugin.version}</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>flatten-maven-plugin</artifactId>
+                    <version>${flatten-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>${central-publishing-maven-plugin.version}</version>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -237,13 +220,37 @@
                 <configuration>
                     <parameters>true</parameters>
                     <fork>true</fork>
-                    <verbose>true</verbose>
                     <showWarnings>false</showWarnings>
                 </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <!--Flatten：install/deploy 前将 ${revision} 解析为真实版本，避免占位符流入仓库-->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>flatten-maven-plugin</artifactId>
+                <configuration>
+                    <updatePomFile>true</updatePomFile>
+                    <flattenMode>resolveCiFriendliesOnly</flattenMode>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>flatten</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>flatten</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>flatten.clean</id>
+                        <phase>clean</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

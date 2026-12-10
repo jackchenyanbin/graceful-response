@@ -73,7 +73,14 @@ star!
 
 ## 4.1 引入 Graceful Response
 
-通过 Maven 依赖进行引入，GAV如下：
+Graceful Response 提供两个 artifact，对应两种接入方式，按需二选一即可：
+
+| 接入方式             | artifactId                              | 启用方式                                      |
+|----------------------|-----------------------------------------|-----------------------------------------------|
+| 普通方式（经典库）   | `graceful-response`                     | 启动类添加 `@EnableGracefulResponse` 显式启用 |
+| Starter 方式（推荐） | `graceful-response-spring-boot-starter` | 引入依赖即零配置自动装配，无需注解            |
+
+**普通方式**：引入核心库，默认不会自动激活，需显式开启。
 
 ```xml
 
@@ -84,14 +91,29 @@ star!
 </dependency>
 ```
 
+**Starter 方式**：引入 starter（已传递依赖核心库），引入即自动装配。
+
+```xml
+
+<dependency>
+    <groupId>com.feiniaojin</groupId>
+    <artifactId>graceful-response-spring-boot-starter</artifactId>
+    <version>{latest.version}</version>
+</dependency>
+```
+
 **版本选择**：请到中央仓库选择最新的版本。boot2 为独立 artifactId（graceful-response2）；boot3、boot4 共用
-artifactId（graceful-response），以版本后缀 -boot3 / -boot4 区分。本仓库当前基于 Spring Boot 4.1.x + JDK 25 构建。
+artifactId（graceful-response / graceful-response-spring-boot-starter），以版本后缀 -boot3 / -boot4 区分。本仓库当前基于
+Spring Boot 4.x + JDK 25 构建。
 
 > 仓库链接：<https://central.sonatype.com/artifact/com.feiniaojin/graceful-response>
 
 ## 4.2 开启 Graceful Response
 
-在启动类中引入@EnableGracefulResponse 注解，即可启用 Graceful Response 组件。
+### 方式一：普通方式（核心库 + 注解）
+
+引入 `graceful-response` 核心库后，在启动类上添加 `@EnableGracefulResponse` 注解显式启用。
+核心库默认不自动激活，未加注解时不会生效：
 
 ```java
 
@@ -103,6 +125,97 @@ public class ExampleApplication {
     }
 }
 ```
+
+### 方式二：Starter 方式（零配置自动装配，推荐）
+
+引入 `graceful-response-spring-boot-starter` 后，组件会在 Servlet Web 环境下自动装配， **无需再手工添加任何注解**：
+
+```java
+
+@SpringBootApplication
+public class ExampleApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(ExampleApplication.class, args);
+    }
+}
+```
+
+> Starter 通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
+> 注册 `GracefulResponseAutoConfiguration` 实现自动装配，且仅在 Servlet Web 环境下生效。
+> 该注册文件只存在于 starter 模块，核心库不含自动配置，因此两种接入方式职责清晰、互不干扰。
+>
+> **注意：两种接入方式请二选一，不要混用。**引入 starter 后请移除启动类上的
+> `@EnableGracefulResponse`：混用时 `AutoConfig` 会提前在用户配置阶段被解析，
+> 其 `@ConditionalOnMissingBean` 对用户自定义 Bean（如自定义 `ResponseFactory`）的退让时机将不再得到保证。
+
+## 4.3 示例工程（两种接入方式对照）
+
+仓库提供两个可直接运行的示例工程，分别演示两种接入方式，二者行为完全一致：
+
+| 示例模块                               | 接入方式     | 依赖                                    | 启动类                                               | 端口 |
+|----------------------------------------|--------------|-----------------------------------------|------------------------------------------------------|------|
+| `graceful-response-example`            | Starter 方式 | `graceful-response-spring-boot-starter` | 仅 `@SpringBootApplication`                          | 9090 |
+| `graceful-response-example-annotation` | 普通方式     | `graceful-response`                     | `@EnableGracefulResponse` + `@SpringBootApplication` | 9091 |
+
+示例默认**不参与构建与发布**，仅在激活 `examples` profile 时纳入 reactor：
+
+```bash
+# 构建核心库、starter 与两个示例（需 JDK 25）
+mvn -Pexamples clean package
+
+# 运行 starter 方式示例（零配置，无需注解）
+java -jar graceful-response-example/target/graceful-response-example-1.0.0.jar
+
+# 运行普通方式示例（核心库 + @EnableGracefulResponse）
+java -jar graceful-response-example-annotation/target/graceful-response-example-annotation-1.0.0.jar
+```
+
+启动后可用如下接口验证统一响应包装与全局异常处理（示例配置 `response-style: 1`，返回 `{code,msg,data}`）：
+
+| 接口                            | 说明                          | 期望响应                                                 |
+|---------------------------------|-------------------------------|----------------------------------------------------------|
+| `GET /demo/get?id=1`            | POJO 自动包装                 | `{"code":"0","msg":"ok","data":{"id":1,"name":"name1"}}` |
+| `POST /demo/command`            | void 包装                     | `{"code":"0","msg":"ok","data":{}}`                      |
+| `GET /demo/notfound`            | `@ExceptionMapper` 业务异常   | `{"code":"1404","msg":"找不到对象","data":{}}`           |
+| `GET /demo/manual`              | `GracefulResponse` 手工错误码 | `{"code":"520","msg":"手工异常","data":{}}`              |
+| `GET /demo/runtime`             | 原生异常默认错误码            | `{"code":"1","msg":"error","data":{}}`                   |
+| `POST /demo/valid`（body `{}`） | 参数校验异常                  | `{"code":"1","msg":"name不能为空;id不能为空","data":{}}` |
+
+> 默认构建（`mvn package`）与发布（`-Prelease`）均不包含示例模块；示例 POM 已设置 `maven.deploy.skip=true`，不会被发布。
+
+### 4.3.1 版本管理与发布（维护者）
+
+**版本管理**：多模块版本由根 POM 的 `<revision>` 属性统一管理（CI-friendly），
+配合 `flatten-maven-plugin` 在 install/deploy 时将占位符解析为真实版本：
+
+```bash
+# 升版只改根 POM 的 <revision>，或 CI 中命令行覆盖（无需改文件）
+mvn -Drevision=6.0.3 clean deploy -Prelease
+```
+
+**发布**：已迁移至 Sonatype Central Publishing（原 OSSRH 通道已停服），
+由 `central-publishing-maven-plugin` 接管 deploy，整个 reactor 聚合为一个 bundle 上传：
+
+1. 在 Central Portal 生成用户 token，配置到 `settings.xml`（勿提交到仓库）：
+
+```xml
+<server>
+    <id>central</id>
+    <username>${env.CENTRAL_USERNAME}</username>
+    <password>${env.CENTRAL_PASSWORD}</password>
+</server>
+```
+
+2. 本机配置 GPG 密钥（中央仓库要求所有构件签名）；
+3. 执行发布：
+
+```bash
+mvn -Prelease clean deploy
+```
+
+默认 `autoPublish=false`：上传并通过校验后，需在 Central Portal 手动确认发布；
+CI 全自动发布可将插件配置改为 `autoPublish=true`。
+release 构建会自动附带 sources/javadoc jar 并完成 GPG 签名；父 POM 随同发布，保证消费者可解析依赖管理。
 
 ## 4.4 代码编写
 

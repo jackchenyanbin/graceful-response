@@ -1,0 +1,16 @@
+server:
+  port: 9090
+
+spring:
+  application:
+    name: graceful-response-example
+
+graceful-response:
+  # 使用扁平响应风格：{code, msg, data}
+  response-style: 1
+  # 在全局异常处理器中打印异常，便于观察
+  print-exception-in-global-advice: true
+
+logging:
+  level:
+    com.feiniaojin.gracefulresponse: info

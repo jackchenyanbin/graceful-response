@@ -5,6 +5,9 @@ target/
 !**/src/test/**
 *.log
 
+### Maven flatten plugin ###
+.flattened-pom.xml
+
 ### STS ###
 .apt_generated
 .classpath

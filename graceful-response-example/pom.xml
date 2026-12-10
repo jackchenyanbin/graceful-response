@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>graceful-response-example</artifactId>
+    <version>1.0.0</version>
+    <name>graceful-response-example</name>
+    <description>引入 graceful-response-spring-boot-starter 的示例工程，验证零配置自动装配。</description>
+
+    <properties>
+        <java.version>25</java.version>
+        <graceful-response.version>6.0.2</graceful-response.version>
+        <!--示例工程不参与发布-->
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+
+    <dependencies>
+        <!--仅引入 starter，无需 @EnableGracefulResponse，引入即自动装配-->
+        <dependency>
+            <groupId>com.feiniaojin</groupId>
+            <artifactId>graceful-response-spring-boot-starter</artifactId>
+            <version>${graceful-response.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
